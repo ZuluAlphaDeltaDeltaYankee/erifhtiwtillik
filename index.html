@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kill It With Fire</title>
+<link rel="icon" href="favicon.ico">
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  canvas { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; aspect-ratio: 1920 / 1080;
+           width: 100%; height: auto; outline: none; }
+  @media (min-aspect-ratio: 1920 / 1080) { canvas { width: auto; height: 100%; } }
+  #fps { position: fixed; left: 0; top: 0; font: 13px system-ui, sans-serif; color: #fff; background: transparent; padding: 0; pointer-events: none; display: none; z-index: 1; }
+</style>
+</head>
+<body>
+<canvas id="canvas" width="1920" height="1080" tabindex="0"></canvas>
+<script>
+  // render size, read once by the game at start: "native" (--resolution native, or ?res=native) draws at the window's own
+  // pixel count instead of a fixed size the page scales up, so text and UI stay sharp; ?res=WxH picks a size
+  (() => {
+    const c = document.getElementById("canvas");
+    const want = new URLSearchParams(location.search).get("res") || "1920x1080";
+    let w = 0, h = 0;
+    if (want === "native") {
+      const d = Math.min(window.devicePixelRatio || 1, 3);
+      // a page loading in a hidden or not yet laid out view reads a 0x0 window: the screen stands in
+      w = (innerWidth || screen.availWidth || 1280) * d; h = (innerHeight || screen.availHeight || 720) * d;
+      const s = Math.min(1, 3840 / w, 2160 / h);
+      w = Math.round(w * s); h = Math.round(h * s);
+    } else {
+      const m = /^(\d{3,5})x(\d{3,5})$/.exec(want);
+      if (m) { w = +m[1]; h = +m[2]; }
+    }
+    if (w >= 320 && h >= 200) {
+      // multiples of 8: Unreal Engine 3 rounds its depth buffer up to 8 pixels, and D3D11 draws to a smaller back
+      // buffer with it while WebGPU wants attachments of one size (at 1600x900 every frame failed: depth 1600x904)
+      w &= ~7; h &= ~7;
+      c.width = w; c.height = h; c.style.aspectRatio = `${w} / ${h}`;
+      // Unreal Engine 3 takes its render size from its settings files (Rocket League: 1280x720) unless the command line
+      // gives one
+      window.uewResArgs = [`-ResX=${w}`, `-ResY=${h}`];
+    }
+  })();
+</script>
+<script src="loader.js"></script>
+<div id="fps"></div>
+<script>
+  // frame counter: Ctrl+Shift+F toggles it (remembered), ?fps=1 or ?fps=0 in the address overrides
+  (() => {
+    const el = document.getElementById("fps");
+    let on = true;
+    try { const v = localStorage.getItem("uewFps"); if (v !== null) on = v === "1"; } catch (e) {}
+    const q = new URLSearchParams(location.search).get("fps");
+    if (q !== null) on = q !== "0";
+    const show = () => { el.style.display = on ? "block" : "none"; };
+    show();
+    addEventListener("keydown", e => {
+      if (e.ctrlKey && e.shiftKey && e.code === "KeyF") {
+        on = !on; show();
+        try { localStorage.setItem("uewFps", on ? "1" : "0"); } catch (err) {}
+        e.preventDefault(); e.stopImmediatePropagation();
+      }
+    }, true);
+    let last = performance.now(), frames = 0;
+    const tick = now => {
+      const n = (window.Module && Module.uewPresents) || 0;
+      if (now - last >= 500) {
+        const fps = (n - frames) * 1000 / (now - last);
+        if (on) el.textContent = `${fps.toFixed(0)} FPS`;
+        frames = n; last = now;
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  })();
+</script>
+<script>
+  const parts = ["game.wasm.gz.0", "game.wasm.gz.1", "game.wasm.gz.2"];
+  var Module = {
+    canvas: document.getElementById("canvas"),
+    arguments: ["--image","/image.bin","--root","/game","--save","/save/Kani-Win64-Shipping","--exe","Kani/Binaries/Win64/Kani-Win64-Shipping.exe","-dx11","-onethread","-norhithread"].concat(window.uewResArgs || [], new URLSearchParams(location.search).getAll("arg")),
+    uewSave: "/save/Kani-Win64-Shipping",
+    uewSeed: {"Users/Player/AppData/Local/Kani/Saved/Config/Windows/Engine.ini":"[SystemSettings]\nr.ScreenPercentage=100\nr.PostProcessAAQuality=2\nr.DefaultFeature.AntiAliasing=1\nr.StaticMeshLODDistanceScale=1\nr.VSync=0\nt.MaxFPS=0\nr.ShadowQuality=0\nr.ParticleLightQuality=0\nr.SSR.Quality=0\nr.AmbientOcclusionLevels=0\nr.MotionBlurQuality=0\nr.VolumetricFog=0\nr.MaxAnisotropy=4\n[/Script/Engine.Engine]\nbSmoothFrameRate=False\nbUseFixedFrameRate=False\n","Users/Player/AppData/Local/Kani/Saved/Config/Windows/GameUserSettings.ini":"[ScalabilityGroups]\nsg.ShadowQuality=0\nsg.PostProcessQuality=0\nsg.EffectsQuality=0\nsg.FoliageQuality=0\nsg.ViewDistanceQuality=0\nsg.AntiAliasingQuality=2\n[/Script/Engine.GameUserSettings]\nbUseVSync=False\nFrameRateLimit=0.000000\n","Users/Player/AppData/Local/Kani/Saved/Config/Windows/Scalability.ini":"[PostProcessQuality@0]\nr.EyeAdaptationQuality=2\nr.Tonemapper.Quality=5\n","Users/Player/AppData/Local/Kani/Saved/Config/WindowsNoEditor/Engine.ini":"[SystemSettings]\nr.ScreenPercentage=100\nr.PostProcessAAQuality=2\nr.DefaultFeature.AntiAliasing=1\nr.StaticMeshLODDistanceScale=1\nr.VSync=0\nt.MaxFPS=0\nr.ShadowQuality=0\nr.ParticleLightQuality=0\nr.SSR.Quality=0\nr.AmbientOcclusionLevels=0\nr.MotionBlurQuality=0\nr.VolumetricFog=0\nr.MaxAnisotropy=4\n[/Script/Engine.Engine]\nbSmoothFrameRate=False\nbUseFixedFrameRate=False\n","Users/Player/AppData/Local/Kani/Saved/Config/WindowsNoEditor/GameUserSettings.ini":"[ScalabilityGroups]\nsg.ShadowQuality=0\nsg.PostProcessQuality=0\nsg.EffectsQuality=0\nsg.FoliageQuality=0\nsg.ViewDistanceQuality=0\nsg.AntiAliasingQuality=2\n[/Script/Engine.GameUserSettings]\nbUseVSync=False\nFrameRateLimit=0.000000\n","Users/Player/AppData/Local/Kani/Saved/Config/WindowsNoEditor/Scalability.ini":"[PostProcessQuality@0]\nr.EyeAdaptationQuality=2\nr.Tonemapper.Quality=5\n"},
+    uewAsyncShaders: true,
+    uewDebugPanel: false,
+    uewNetPlaceholders: false,
+    uewCacheMB: 682,
+    uewGpuMB: 3738,
+    uewSteam: {"mode":"offline","relay":false,"url":"http://localhost:3000","versions":[]},
+    uewEpic: {"app":null,"mode":"off","namespace":null},
+    uewWisp: {},
+    print: t => console.log(t),
+    printErr: t => console.log(t),
+    setStatus: t => { if (t) PortLoader.setStatus(t); },
+    onRuntimeInitialized: () => { PortLoader.starting(); },
+    onAbort: reason => { if (!PortLoader.state.ready) PortLoader.fail(reason); },
+  };
+  PortLoader.codeTotal(57806967);
+  if (parts.length) {
+    // the parts download together and are fed in order to a streaming compile, which runs while they arrive
+    Module.instantiateWasm = (imports, done) => {
+      let got = 0;
+      const res = parts.map(u => fetch(u));
+      const body = new ReadableStream({
+        async start(ctl) {
+          for (let i = 0; i < res.length; i++) {
+            const r = await res[i];
+            if (!r.ok) throw new Error(`HTTP ${r.status} for ${parts[i]}`);
+            const rd = r.body.getReader();
+            for (;;) {
+              const { done: end, value } = await rd.read();
+              if (end) break;
+              got += value.length;
+              PortLoader.codeProgress(got);
+              ctl.enqueue(value);
+            }
+          }
+          PortLoader.setStatus("Compiling…");
+          ctl.close();
+        }
+      });
+      WebAssembly.instantiateStreaming(new Response(body.pipeThrough(new DecompressionStream("gzip")), { headers: { "Content-Type": "application/wasm" } }), imports)
+        .then(r => done(r.instance, r.module))
+        .catch(e => { PortLoader.fail("Failed to load: " + e.message); });
+      return {};
+    };
+  }
+</script>
+<script>
+  const loaderPoll = setInterval(() => {
+    if (PortLoader.state.ready || PortLoader.state.error) { clearInterval(loaderPoll); return; }
+    PortLoader.state.frames = Module.uewPresents || 0;
+    PortLoader.state.draws = Module.uewg?.draws || 0;
+  }, 100);
+  addEventListener("game-ready", () => { clearInterval(loaderPoll); document.getElementById("canvas").focus({preventScroll:true}); }, {once:true});
+  addEventListener("unhandledrejection", e => { if (!PortLoader.state.ready) PortLoader.fail(e.reason?.message || e.reason); });
+</script>
+<script src="game.js"></script>
+</body>
+</html>
